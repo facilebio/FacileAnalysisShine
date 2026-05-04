@@ -50,7 +50,7 @@ Suggests:
     org.Mm.eg.db,
     patchwork,
     RColorBrewer,
-    qs,
+    qs2,
     rmarkdown,
     RnaSeqGeneEdgeRQL,
     SummarizedExperiment,
@@ -65,6 +65,7 @@ Remotes:
     facilebio/FacileShine,
     facilebio/FacileViz,
     daattali/shinycssloaders,
+    qsbase/qs2,
     lianos/sparrow,
     lianos/sparrow.shiny
 License: Apache License (>= 2.0)
