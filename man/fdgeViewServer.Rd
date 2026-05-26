@@ -16,9 +16,17 @@ fdgeViewServer(
 )
 }
 \arguments{
-\item{dgeres}{The result from calling \code{\link[=fdge]{fdge()}}, or \code{\link[=fdgeRun]{fdgeRun()}}.}
+\item{dgeres}{The result from calling \code{\link[FacileAnalysis:fdge]{fdge()}}, or \code{\link[=fdgeRun]{fdgeRun()}}.}
 }
 \description{
 Provides an interactive view over the result of running the \code{\link[=fdgeRun]{fdgeRun()}}
 module.
+}
+\details{
+For t-test results, the volcano plot can display either \code{-log10(pval)} or
+\code{-log10(FDR)} on the y-axis. Volcano cutoff edits recolor points with
+\code{plotlyProxy()} instead of rebuilding the plot, and selected feature labels
+are drawn as a native plotly text trace. The label selector accepts pasted
+feature lists separated by newlines, commas, tabs, or semicolons, matching
+the FacileShine feature selector behavior, and labels at most 20 features.
 }

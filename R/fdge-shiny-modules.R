@@ -25,16 +25,16 @@
 #'
 #' @examples
 #' if (interactive()) {
-#' # run tumor vs normal comparisons vs each, then run compare() on the results
-#' options(facile.log.level.fshine = "trace")
-#' efds <- FacileData::exampleFacileDataSet()
-#' dge.crc <- efds |>
-#'   FacileData::filter_samples(indication == "CRC") |>
-#'   fdgeGadget(viewer = "pane")
-#' dge.blca <- efds |>
-#'   FacileData::filter_samples(indication == "BLCA") |>
-#'   fdgeGadget(viewer = "pane")
-#' dge.comp <- compare(dge.crc, dge.blca)
+#'   # run tumor vs normal comparisons vs each, then run compare() on the results
+#'   options(facile.log.level.fshine = "trace")
+#'   efds <- FacileData::exampleFacileDataSet()
+#'   dge.crc <- efds |>
+#'     FacileData::filter_samples(indication == "CRC") |>
+#'     fdgeGadget(viewer = "pane")
+#'   dge.blca <- efds |>
+#'     FacileData::filter_samples(indication == "BLCA") |>
+#'     fdgeGadget(viewer = "pane")
+#'   dge.comp <- compare(dge.crc, dge.blca)
 #' }
 fdgeGadget <- function(
   x,
@@ -140,7 +140,7 @@ fdgeAnalysisUI <- function(
       shiny::tags$div(
         id = ns("viewbox"),
         box.(
-          title = NULL, #"Testing Results",
+          title = NULL, # "Testing Results",
           solidHeader = TRUE,
           width = 12,
           fdgeViewUI(ns("view"), debug = debug)
@@ -205,7 +205,7 @@ fdgeRunServer <- function(
               with_sample_weights = runopts$sample_weights(),
               treat_lfc = runopts$treat_lfc(),
               filter_universe = runopts$feature_filter$universe()
-              #, filter = runopts$feature_filter$method(),
+              # , filter = runopts$feature_filter$method(),
               # filter_min_count = runopts$feature_filter$min_count(),
               # filter_min_total_count = runopts$feature_filter$min_total_count(),
               # filter_min_expr = runopts$feature_filter$min_expr()
@@ -319,6 +319,14 @@ fdge.ReactiveFacileLinearModelDefinition <- function(
 #'
 #' Provides an interactive view over the result of running the [fdgeRun()]
 #' module.
+#'
+#' @details
+#' For t-test results, the volcano plot can display either `-log10(pval)` or
+#' `-log10(FDR)` on the y-axis. Volcano cutoff edits recolor points with
+#' `plotlyProxy()` instead of rebuilding the plot, and selected feature labels
+#' are drawn as a native plotly text trace. The label selector accepts pasted
+#' feature lists separated by newlines, commas, tabs, or semicolons, matching
+#' the FacileShine feature selector behavior, and labels at most 20 features.
 #'
 #' @export
 #' @param dgeres The result from calling [fdge()], or [fdgeRun()].
@@ -456,24 +464,157 @@ fdgeViewServer <- function(
 
     # Visualization of DGE results -----------------------------------------------
 
-    # TODO: buff up volcano with additional requested features.
+    # Cutoff, y-axis, and label changes use plotlyProxy so the WebGL plot is
+    # not rebuilt for every volcano-control edit.
+    # TODO: split label-only updates into their own plotlyProxy observer so
+    #       label edits do not resend full point y/color vectors.
+    # TODO: precompute p-value and FDR y-axis values in volcano_data() so cutoff
+    #       and y-axis updates avoid repeated full-vector -log10() work.
+    volcano_label_limit <- 20L
+
+    volcano_y_metric <- reactive({
+      metric <- input$volcano_y_metric
+      if (length(metric) != 1L || !metric %in% c("pval", "FDR")) {
+        metric <- "pval"
+      }
+      metric
+    })
+
+    volcano_y_label <- function(metric) {
+      if (identical(metric, "FDR")) "-log10(FDR)" else "-log10(pval)"
+    }
+
+    volcano_y_values <- function(dat., metric) {
+      -log10(dat.[[metric]])
+    }
+
+    volcano_feature_names <- function(dat.) {
+      labels <- as.character(dat.$symbol)
+      missing <- is.na(labels) | !nzchar(labels)
+      labels[missing] <- dat.$feature_id[missing]
+      labels
+    }
+
+    volcano_label_choices <- function(dat.) {
+      labels <- volcano_feature_names(dat.)
+      duplicate.labels <- duplicated(labels) | duplicated(labels, fromLast = TRUE)
+      labels[duplicate.labels] <- paste0(
+        labels[duplicate.labels],
+        " (",
+        dat.$feature_id[duplicate.labels],
+        ")"
+      )
+      stats::setNames(dat.$feature_id, labels)
+    }
+
+    volcano_label_data <- function(dat., y.values, selected) {
+      if (is.null(selected)) {
+        selected <- character()
+      }
+      selected <- head(selected, volcano_label_limit)
+      idx <- match(selected, dat.$feature_id, nomatch = 0L)
+      idx <- idx[idx > 0L]
+      out <- dat.[idx, , drop = FALSE]
+      out$yaxis <- y.values[idx]
+      out$volcano_label <- volcano_feature_names(out)
+      out$textposition <- ifelse(out$logFC < 0, "middle left", "middle right")
+      out
+    }
+
+    volcano_data <- reactive({
+      dge. <- req(dge())
+      req(is_ttest(dge.))
+      dat. <- req(dge.stats.all()) ## full stats table
+      if (debug) {
+        # reduce volcano ds size for testing
+        dat. <- bind_rows(head(dat., 100), tail(dat., 100))
+        dat. <- distinct(dat, feature_id, .keep_all = TRUE)
+      }
+      dat.
+    })
+
+    volcano_point_colors <- function(dat., y.values, x.cutoff, y.cutoff) {
+      colors <- rep("black", nrow(dat.))
+      x.cutoff <- suppressWarnings(as.numeric(x.cutoff))
+      y.cutoff <- suppressWarnings(as.numeric(y.cutoff))
+      has.cutoffs <- length(x.cutoff) == 1L && length(y.cutoff) == 1L &&
+        is.finite(x.cutoff) && is.finite(y.cutoff)
+      if (has.cutoffs) {
+        x.cutoff <- abs(x.cutoff)
+        left.idx <- dat.$logFC <= -x.cutoff & y.values >= y.cutoff
+        right.idx <- dat.$logFC >= x.cutoff & y.values >= y.cutoff
+        colors[left.idx] <- "blue"
+        colors[right.idx] <- "red"
+      }
+      colors
+    }
+
+    observeEvent(
+      volcano_data(),
+      {
+        dat. <- req(volcano_data())
+        selected <- input$volcano_labels
+        if (is.null(selected)) {
+          selected <- character()
+        }
+        selected <- intersect(selected, dat.$feature_id)
+        selected <- head(selected, volcano_label_limit)
+        shiny::updateSelectizeInput(
+          session,
+          "volcano_labels",
+          choices = volcano_label_choices(dat.),
+          selected = selected,
+          server = TRUE
+        )
+      },
+      ignoreInit = FALSE
+    )
+
+    observeEvent(
+      input$volcano_labels,
+      {
+        selected <- input$volcano_labels
+        if (length(selected) <= volcano_label_limit) {
+          return()
+        }
+        selected <- selected[seq_len(volcano_label_limit)]
+        shiny::updateSelectizeInput(
+          session,
+          "volcano_labels",
+          selected = selected,
+          server = TRUE
+        )
+        shinyWidgets::sendSweetAlert(
+          session,
+          title = "Too many volcano labels",
+          text = sprintf(
+            "Only the first %d selected targets will be labeled.",
+            volcano_label_limit
+          ),
+          type = "warning"
+        )
+      },
+      ignoreNULL = FALSE
+    )
+
     output$volcano <- plotly::renderPlotly({
       plt <- NULL
       show <- input$volcanotoggle
-      if (is_ttest(dge()) && show) {
-        dat. <- req(dge.stats.all()) ## full stats table
-        if (debug) {
-          # reduce volcano ds size for testing
-          dat. <- bind_rows(head(dat., 100), tail(dat., 100))
-          dat. <- distinct(dat, feature_id, .keep_all = TRUE)
-        }
-        dat.$yaxis <- -log10(dat.$pval)
+      if (isTRUE(show)) {
+        dat. <- req(volcano_data())
+        metric <- isolate(volcano_y_metric())
+        dat.$yaxis <- volcano_y_values(dat., metric)
+        label.dat <- volcano_label_data(
+          dat.,
+          dat.$yaxis,
+          isolate(input$volcano_labels)
+        )
         ## use straight plotly - use webgl
         fplot <- FacileViz::fscatterplot(
           dat.,
           c("logFC", "yaxis"),
           xlabel = "logFC",
-          ylabel = "-log10(pval)",
+          ylabel = volcano_y_label(metric),
           width = NULL,
           height = NULL,
           hover = c("symbol", "logFC", "FDR"),
@@ -482,9 +623,93 @@ fdgeViewServer <- function(
           key = "feature_id"
         )
         plt <- plot(fplot)
+        plt <- plotly::add_trace(
+          plt,
+          data = label.dat,
+          x = ~logFC,
+          y = ~yaxis,
+          text = ~volcano_label,
+          textposition = ~textposition,
+          key = ~feature_id,
+          type = "scatter",
+          mode = "text",
+          inherit = FALSE,
+          showlegend = FALSE,
+          hoverinfo = "skip",
+          textfont = list(size = 11, color = "black")
+        )
       }
       plt
     })
+
+    observeEvent(
+      {
+        list(
+          input$volcano_x_cutoff,
+          input$volcano_y_cutoff,
+          input$volcano_y_metric,
+          input$volcano_labels,
+          input$volcanotoggle,
+          volcano_data()
+        )
+      },
+      {
+        req(isTRUE(input$volcanotoggle))
+        dat. <- req(volcano_data())
+        metric <- volcano_y_metric()
+        y.values <- volcano_y_values(dat., metric)
+        colors <- volcano_point_colors(
+          dat.,
+          y.values,
+          input$volcano_x_cutoff,
+          input$volcano_y_cutoff
+        )
+        label.dat <- volcano_label_data(dat., y.values, input$volcano_labels)
+        proxy <- plotly::plotlyProxy("volcano", session)
+        plotly::plotlyProxyInvoke(proxy, "restyle", "y", list(y.values), 0)
+        plotly::plotlyProxyInvoke(
+          proxy,
+          "restyle",
+          "marker.color",
+          list(colors),
+          0
+        )
+        plotly::plotlyProxyInvoke(
+          proxy,
+          "restyle",
+          "x",
+          list(label.dat$logFC),
+          1
+        )
+        plotly::plotlyProxyInvoke(
+          proxy,
+          "restyle",
+          "y",
+          list(label.dat$yaxis),
+          1
+        )
+        plotly::plotlyProxyInvoke(
+          proxy,
+          "restyle",
+          "text",
+          list(label.dat$volcano_label),
+          1
+        )
+        plotly::plotlyProxyInvoke(
+          proxy,
+          "restyle",
+          "textposition",
+          list(label.dat$textposition),
+          1
+        )
+        plotly::plotlyProxyInvoke(
+          proxy,
+          "relayout",
+          list("yaxis.title.text" = volcano_y_label(metric))
+        )
+      },
+      ignoreInit = FALSE
+    )
 
     # Responds to selection events on the volcano plot. If no selection is active,
     # this is NULL, otherwise its the character vector of the "feature_id" values
@@ -502,6 +727,7 @@ fdgeViewServer <- function(
           selected <- character()
         } else {
           selected <- selected$key
+          selected <- selected[!is.na(selected) & nzchar(selected)]
         }
         if (!setequal(selected, state$volcano_select$feature_id)) {
           state$volcano_select <- tibble(
@@ -734,6 +960,14 @@ fdgeViewUI <- function(id, rmd = FALSE, ..., debug = FALSE) {
   #   }
   # }
 
+  volcano.label.selectize.options <- getFromNamespace(
+    ".assay_feature_selectize_options",
+    "FacileShine"
+  )(list(
+    maxItems = 20,
+    placeholder = "Paste or select up to 20 targets"
+  ))
+
   volcano.box <- shiny::tags$div(
     style = "margin-top: 10px",
     id = ns("volcanobox"),
@@ -751,6 +985,88 @@ fdgeViewUI <- function(id, rmd = FALSE, ..., debug = FALSE) {
       shiny::tags$span("Volcano Plot", style = "font-weight: bold"),
       shiny::tags$div(
         id = ns("volcanoplotdiv"),
+        shiny::tags$div(
+          style = paste(
+            "border: 1px solid #b8c7ce;",
+            "border-radius: 4px;",
+            "padding: 10px 12px 0;",
+            "margin: 10px 0;",
+            "background-color: #f9fafb;"
+          ),
+          shiny::tags$div(
+            style = paste(
+              "font-weight: bold;",
+              "margin-bottom: 8px;",
+              "color: #444;"
+            ),
+            shiny::tags$span(
+              "Volcano plot controls"
+            ),
+            shiny::tags$span(
+              style = paste(
+                "font-weight: normal;",
+                "margin-left: 0.5em;",
+                "color: #666;"
+              ),
+              "for labels and Blue / Red coloring"
+            )
+          ),
+          shiny::fluidRow(
+            shiny::column(
+              width = 4,
+              shinyWidgets::radioGroupButtons(
+                ns("volcano_y_metric"),
+                "Y-axis",
+                choices = c("p-value" = "pval", "FDR" = "FDR"),
+                selected = "pval",
+                size = "xs",
+                justified = TRUE
+              )
+            ),
+            shiny::column(
+              width = 8,
+              shiny::selectizeInput(
+                ns("volcano_labels"),
+                "Labels",
+                choices = NULL,
+                multiple = TRUE,
+                options = volcano.label.selectize.options
+              ),
+              shiny::tags$div(
+                id = ns("volcano_labels_feedback"),
+                class = "text-muted",
+                role = "status",
+                style = paste(
+                  "display:none;",
+                  "margin-top: 0.35em;",
+                  "font-size: 0.9em;"
+                )
+              )
+            )
+          ),
+          shiny::fluidRow(
+            shiny::column(
+              width = 6,
+              shiny::numericInput(
+                ns("volcano_x_cutoff"),
+                "X cutoff",
+                value = NULL,
+                min = 0,
+                step = 0.1
+              )
+            ),
+            shiny::column(
+              width = 6,
+              shiny::numericInput(
+                ns("volcano_y_cutoff"),
+                "Y cutoff",
+                value = NULL,
+                min = 0,
+                step = 0.1
+              )
+            )
+          )
+        ),
         shinycssloaders::withSpinner(plotly::plotlyOutput(ns("volcano")))
       )
     )
