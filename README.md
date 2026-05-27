@@ -29,10 +29,10 @@ of the two.
 To achieve this goal, analysis modules break down a general analysis
 task into smaller constituent steps, the results of which can:
 
-1. be piped together (`|>`) to perform a complete analysis;
-2. be explored at **different levels of interactivity**, via the
+1.  be piped together (`|>`) to perform a complete analysis;
+2.  be explored at **different levels of interactivity**, via the
     `shine()`, `viz()`, and `report()` methods; and
-3. act as starting (or reference) points for **the next** analysis
+3.  act as starting (or reference) points for **the next** analysis
     task, either directly or by via the `ranks()`, `signature()`, or
     `compare()` methods.
 
@@ -48,11 +48,11 @@ You can find a more in-depth overview and philosophy of this package in the
 The analyses implemented within this package are listed below, with
 links to vignettes that describe their functionality in more detail:
 
-- `fpca`: [Interactive Principal Components
+-   `fpca`: [Interactive Principal Components
     Analyses](FacileAnalysis-fpca.html)
-- `fdge`: [Interactive Differential Gene Expression
+-   `fdge`: [Interactive Differential Gene Expression
     Analysis](FacileAnalysis-fdge.html)
-- `fsea`: [Interactive (Gene) Set Enrichment
+-   `fsea`: [Interactive (Gene) Set Enrichment
     Analysis](FacileAnalysis-fsea.html)
 
 **A note on the experimental lifecycle**: This package is tagged as
@@ -71,15 +71,15 @@ mentioned above.
 We have first defined a complete differential expression analysis
 (`fdge`), by breaking it down into the following steps:
 
-1. identifying the subset of samples from a `FacileDataStore` to
+1.  identifying the subset of samples from a `FacileDataStore` to
     perform the analysis over;
-2. defining the model (design) over the samples, ie. the covariate to
+2.  defining the model (design) over the samples, ie. the covariate to
     test and which covariates to use to control batch effects
-3. defining the parameters to run the statistical test, ie.
-    1) the assay from the samples to run the analysis on
-    2) the differential expression pipeline to use (`"voom"`,
+3.  defining the parameters to run the statistical test, ie.
+    1)  the assay from the samples to run the analysis on
+    2)  the differential expression pipeline to use (`"voom"`,
         `"edgeR-qlf"`, `"limma-trend"`, `"limma"`)
-    3) advanced options, like the threshold to test against
+    3)  advanced options, like the threshold to test against
         (limma/treat), or whether to incorporate sample level weights
 
 The example below identifies genes differentially expression between
@@ -216,29 +216,15 @@ package for installation.
 BiocManager::install("facilebio/FacileAnalysis")
 ```
 
-## Tests
-
-### Manual
-
-``` bash
-R -q -e 'options(shiny.port=3838); devtools::load_all("."); fdgeseaGadget(FacileData::exampleFacileDataSet(), sparrow::getMSigGeneSetDb("h", "human", id.type = "entrez"))'
-```
-
-### Auto
-
-``` bash
-R -q -e 'devtools::test()'
-```
-
 ## Resources
 
-- [facilebio.github.io/FacileAnalysis](https://facilebio.github.io/FacileAnalysis)
+-   [facilebio.github.io/FacileAnalysis](https://facilebio.github.io/FacileAnalysis)
     (online documentation and vignettes)
-- [Open an issue](https://github.com/facilebio/FacileAnalysis/issues)
+-   [Open an issue](https://github.com/facilebio/FacileAnalysis/issues)
     (GitHub issues for questions, bug reports, and feature requests)
 
 ## Acknowledgements
 
-- Thanks to Morten Just, who developed the
+-   Thanks to Morten Just, who developed the
     [droptogif](https://github.com/mortenjust/droptogif), which we used
     to convert screen-captured `*.mov` files to animated gifs.

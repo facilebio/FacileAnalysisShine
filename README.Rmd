@@ -209,20 +209,6 @@ using the [BiocManager][biocmanager] package for installation.
 BiocManager::install("facilebio/FacileAnalysis")
 ```
 
-## Tests
-
-### Manual
-
-```{bash, eval = FALSE}
-R -q -e 'options(shiny.port=3838); devtools::load_all("."); fdgeseaGadget(FacileData::exampleFacileDataSet(), sparrow::getMSigGeneSetDb("h", "human", id.type = "entrez"))'
-```
-
-### Auto
-
-```{bash, eval = FALSE}
-R -q -e 'devtools::test()'
-```
-
 ## Resources
 
 * [facilebio.github.io/FacileAnalysis][facileanalysis]

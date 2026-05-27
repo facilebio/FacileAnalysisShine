@@ -23,6 +23,7 @@ Imports:
     FacileShine (>= 0.98.0),
     FacileViz (>= 0.98.0),
     ggplot2,
+    ggrepel,
     htmltools,
     miniUI,
     sparrow (>= 0.98.5),
