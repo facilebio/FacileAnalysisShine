@@ -7,6 +7,7 @@ test_that("fdgeViewUI keeps volcano wrapper and delegates plot controls", {
   expect_match(html, "view-volcanoplotdiv", fixed = TRUE)
   expect_match(html, "view-volcano-y_metric", fixed = TRUE)
   expect_match(html, "view-volcano-labels", fixed = TRUE)
+  expect_match(html, "view-volcano-labels_feedback", fixed = TRUE)
   expect_match(html, "view-volcano-plot", fixed = TRUE)
   expect_false(grepl("view-volcano_y_metric", html, fixed = TRUE))
   expect_false(grepl("view-volcano_labels", html, fixed = TRUE))
@@ -63,8 +64,11 @@ test_that("fvolcanoPlotServer exposes selected keys and label choices", {
 
 test_that("fdgeView uses the local volcano wrapper", {
   code <- readLines(testthat::test_path("../../R/fdge-shiny-modules.R"))
+  ui.code <- readLines(testthat::test_path("../../R/fvolcanoPlot-modules.R"))
 
   expect_true(any(grepl("fvolcanoPlotServer", code, fixed = TRUE)))
   expect_true(any(grepl("fvolcanoPlotUI", code, fixed = TRUE)))
   expect_false(any(grepl("FacileShine::fvolcanoPlot", code, fixed = TRUE)))
+  expect_true(any(grepl("FacileShine::multiValueSelectizeOptions", ui.code, fixed = TRUE)))
+  expect_false(any(grepl("document.execCommand", ui.code, fixed = TRUE)))
 })

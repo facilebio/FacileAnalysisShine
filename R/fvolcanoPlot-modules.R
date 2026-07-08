@@ -212,6 +212,10 @@ fvolcanoPlotUI <- function(
 ) {
   ns <- shiny::NS(id)
   y <- .fvolcano_shiny_y_choices(y)
+  label.selectize.options <- FacileShine::multiValueSelectizeOptions(list(
+    maxItems = label_limit,
+    placeholder = sprintf("Paste or select up to %d targets", label_limit)
+  ))
   controls.style <- paste(
     "border: 1px solid #b8c7ce;",
     "border-radius: 4px;",
@@ -223,6 +227,11 @@ fvolcanoPlotUI <- function(
     "font-weight: normal;",
     "margin-left: 0.5em;",
     "color: #666;"
+  )
+  feedback.style <- paste(
+    "display:none;",
+    "margin-top: 0.35em;",
+    "font-size: 0.9em;"
   )
 
   shiny::tagList(
@@ -255,13 +264,13 @@ fvolcanoPlotUI <- function(
             "Labels",
             choices = NULL,
             multiple = TRUE,
-            options = list(
-              maxItems = label_limit,
-              placeholder = sprintf(
-                "Paste or select up to %d targets",
-                label_limit
-              )
-            )
+            options = label.selectize.options
+          ),
+          shiny::tags$div(
+            id = ns("labels_feedback"),
+            class = "text-muted",
+            role = "status",
+            style = feedback.style
           )
         )
       ),
