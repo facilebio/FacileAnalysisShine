@@ -471,7 +471,7 @@ fdgeViewServer <- function(
       dat.
     })
 
-    volcano <- FacileShine::fvolcanoPlotServer(
+    volcano <- fvolcanoPlotServer(
       "volcano",
       data = volcano_data,
       event_source = feature_selection,
@@ -737,7 +737,7 @@ fdgeViewUI <- function(id, rmd = FALSE, ..., debug = FALSE) {
       shiny::tags$span("Volcano Plot", style = "font-weight: bold"),
       shiny::tags$div(
         id = ns("volcanoplotdiv"),
-        FacileShine::fvolcanoPlotUI(ns("volcano"))
+        fvolcanoPlotUI(ns("volcano"))
       )
     )
   )
