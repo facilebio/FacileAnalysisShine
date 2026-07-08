@@ -14,7 +14,7 @@ fdgeseaGadget <- function(x, gdb = NULL, title = "DGE and GSEA",
   assert_class(gdb, "GeneSetDb")
   frunGadgetServer(fDgeSeaAnalysisServer, fDgeSeaAnalysisUI, x,
                    gdb = reactive(gdb),
-                   title = title, height = height, width = widh,
+                   title = title, height = height, width = width,
                    viewer = viewer, ...)
 }
 
