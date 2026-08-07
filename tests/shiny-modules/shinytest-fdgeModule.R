@@ -1,6 +1,7 @@
 devtools::load_all(".")
 
 datadir <- "~/workspace/facilebio/data"
+datadir <- system.file("extdata", package = "FacileData")
 # afds <- FacileData::an_fds()
 user <- Sys.getenv("USER")
 options(facile.log.level.fshine = "trace")
