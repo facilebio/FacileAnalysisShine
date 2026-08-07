@@ -22,6 +22,7 @@ Imports:
     FacileData (>= 0.98.5),
     FacileShine (>= 0.98.0),
     FacileViz (>= 0.98.0),
+    ggiraph,
     ggplot2,
     htmltools,
     miniUI,

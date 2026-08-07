@@ -28,8 +28,14 @@
 #' # run tumor vs normal comparisons vs each, then run compare() on the results
 #' options(facile.log.level.fshine = "trace")
 #' efds <- FacileData::exampleFacileDataSet()
-#' dge.crc <- efds |>
-#'   FacileData::filter_samples(indication == "CRC") |>
+#' samples.crc <- efds |>
+#'   FacileData::filter_samples(indication == "CRC")
+#' dge.crc <- samples.crc |> 
+#'   flm_def("sample_type", "tumor", "normal") |> 
+#'   fdge(method = "voom")
+#' shine(dge.crc)
+#' 
+#' dge.crc2 <-  samples.crc |>
 #'   fdgeGadget(viewer = "pane")
 #' dge.blca <- efds |>
 #'   FacileData::filter_samples(indication == "BLCA") |>
@@ -56,10 +62,16 @@ fdgeAnalysisServer <- function(id, rfds, ..., debug = FALSE) {
   shiny::moduleServer(id, function(input, output, session) {
     model <- flmDefRunServer("model", rfds, ..., debug = debug)
     dge <- fdgeRunServer("dge", rfds, model, ..., debug = debug)
-    view <- fdgeViewServer("view", rfds, dge, ..., 
-                           feature_selection = session$ns("volcano"),
-                           sample_selection = session$ns("samples"),
-                           debug = debug)
+    
+    view <- fdgeViewServer(
+      "view",
+      rfds,
+      dge,
+      ..., 
+      feature_selection = session$ns("volcano"),
+      sample_selection = session$ns("samples"),
+      debug = debug
+    )
     
     # Only show the view UI when there is (at least) a defined model. When
     # done this way, the showSpinner() around the view's output datatable works
@@ -334,12 +346,13 @@ fdgeViewServer <- function(id, rfds, dgeres, ...,
     dge.stats.all <- reactive({
       dge. <- req(dge())
       
-      ranked <- result(ranks(dge.))
-      if (is_ttest(dge.)) {
-        out <- dplyr::select(ranked, symbol, feature_id, logFC, FDR = padj, pval)
-      } else {
-        out <- dplyr::select(ranked, symbol, feature_id, F, FDR = padj, pval)
-      }
+      # ranked <- result(ranks(dge.))
+      # if (is_ttest(dge.)) {
+      #   out <- dplyr::select(ranked, symbol, feature_id, logFC, FDR = padj, pval)
+      # } else {
+      #   out <- dplyr::select(ranked, symbol, feature_id, F, FDR = padj, pval)
+      # }
+      out <- tidy(dge.) |> dplyr::arrange(dplyr::desc(logFC))
       if (!is.null(state$feature_subset) && nrow(state$feature_subset) > 0L) {
         out <- dplyr::semi_join(out, state$feature_subset, by = "feature_id")
       }
@@ -355,43 +368,79 @@ fdgeViewServer <- function(id, rfds, dgeres, ...,
   
     # Visualization of DGE results -----------------------------------------------
   
-    output$volcano <- plotly::renderPlotly({
+    # output$volcano <- plotly::renderPlotly({
+    #   plt <- NULL
+    #   show <- input$volcanotoggle
+    #   if (is_ttest(dge()) && show) {
+    #     dat. <- req(dge.stats.all())
+    #     if (debug) {
+    #       # reduce volcano size
+    #       dat. <- bind_rows(head(dat., 100), tail(dat., 100))
+    #       dat. <- distinct(dat, feature_id, .keep_all = TRUE)
+    #     }
+    #     dat.$yaxis <- -log10(dat.$pval)
+    #     fplot <- FacileViz::fscatterplot(
+    #       dat., c("logFC", "yaxis"),
+    #       xlabel = "logFC", ylabel = "-log10(pval)",
+    #       width = NULL, height = NULL,
+    #       hover = c("symbol", "logFC", "FDR"),
+    #       webgl = TRUE, event_source = feature_selection,
+    #       key = "feature_id")
+    #     plt <- plot(fplot)
+    #   }
+    #   plt
+    # })
+    # Responds to selection events on the volcano plot. If no selection is active,
+    # this is NULL, otherwise its the character vector of the "feature_id" values
+    # that are brushed in the plot.
+    # observeEvent({
+    #   plotly::event_data("plotly_selected", source = feature_selection)
+    # } , {
+    #   selected <- plotly::event_data(
+    #     "plotly_selected", 
+    #     source = feature_selection)
+    #   if (is.null(selected)) {
+    #     selected <- character()
+    #   } else {
+    #     selected <- selected$key
+    #   }
+    #   if (!setequal(selected, state$volcano_select$feature_id)) {
+    #     state$volcano_select <- tibble(
+    #       assay_name = rep(assay_name.(), length(selected)),
+    #       feature_id = selected)
+    #   }
+    # }, ignoreNULL = FALSE, ignoreInit = TRUE)
+    
+    output$volcano <- ggiraph::renderGirafe({
       plt <- NULL
       show <- input$volcanotoggle
       if (is_ttest(dge()) && show) {
         dat. <- req(dge.stats.all())
-        if (debug) {
-          # reduce volcano size
-          dat. <- bind_rows(head(dat., 100), tail(dat., 100))
-          dat. <- distinct(dat, feature_id, .keep_all = TRUE)
-        }
-        dat.$yaxis <- -log10(dat.$pval)
-        fplot <- FacileViz::fscatterplot(
-          dat., c("logFC", "yaxis"),
-          xlabel = "logFC", ylabel = "-log10(pval)",
-          width = NULL, height = NULL,
-          hover = c("symbol", "logFC", "FDR"),
-          webgl = TRUE, event_source = feature_selection,
-          key = "feature_id")
-        plt <- plot(fplot)
+        plt <- fvolcano(
+          dat.,
+          interactive = TRUE
+        )
+        plt <- ggiraph::girafe(
+          plt,
+          options = list(
+            ggiraph::opts_hover(css = "fill:red;cursor:pointer;"),
+            ggiraph::opts_selection(type = "multiple", css = "fill:red;"),
+            ggiraph::opts_toolbar(
+              saveaspng = TRUE,
+              pngname = "volcanoplot"
+              )
+          )
+        )
       }
-      plt
     })
-  
-    # Responds to selection events on the volcano plot. If no selection is active,
-    # this is NULL, otherwise its the character vector of the "feature_id" values
-    # that are brushed in the plot.
-    observeEvent({
-      plotly::event_data("plotly_selected", source = feature_selection)
-    } , {
-      selected <- plotly::event_data(
-        "plotly_selected", 
-        source = feature_selection)
+    
+    shiny::observeEvent(input$volcano_selected, {
+      selected <- input$volcano_selected
       if (is.null(selected)) {
         selected <- character()
-      } else {
-        selected <- selected$key
       }
+      selected <- unique(selected)
+
       if (!setequal(selected, state$volcano_select$feature_id)) {
         state$volcano_select <- tibble(
           assay_name = rep(assay_name.(), length(selected)),
@@ -403,7 +452,7 @@ fdgeViewServer <- function(id, rfds, dgeres, ...,
       stats. <- req(dge.stats.all())
       selected <- state$volcano_select
       if (nrow(selected)) {
-        stats. <- filter(stats., feature_id %in% selected$feature_id)
+        stats. <- dplyr::semi_join(stats., selected, by = "feature_id")
       }
       stats.
     })
@@ -417,8 +466,11 @@ fdgeViewServer <- function(id, rfds, dgeres, ...,
       aname <- isolate(assay_name.())
       if (!is.null(out)) {
         dat <- req(dge.stats())
-        out <- tibble(assay = aname, feature_id = dat[["feature_id"]][out],
-                      symbol = dat[["symbol"]][out])
+        out <- tibble(
+          assay = aname,
+          feature_id = dat[["feature_id"]][out],
+          symbol = dat[["symbol"]][out]
+        )
       }
       out
     })
@@ -600,7 +652,13 @@ fdgeViewUI <- function(id, rmd = FALSE, ..., debug = FALSE) {
       shiny::tags$span("Volcano Plot", style = "font-weight: bold"),
       shiny::tags$div(
         id = ns("volcanoplotdiv"),
-        shinycssloaders::withSpinner(plotly::plotlyOutput(ns("volcano"))))))
+        shinycssloaders::withSpinner(
+          # plotly::plotlyOutput(ns("volcano"))
+          ggiraph::girafeOutput(ns("volcano"))
+        )
+      )
+    )
+  )
 
   boxplot.box <- box(
     width = 12,
